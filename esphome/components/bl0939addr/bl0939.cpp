@@ -212,11 +212,20 @@ void BL0939::received_package_(const DataPacket *data) {
   // max plausible pulses since the last packet: max_power [W] over dt, in kWh, times pulses per kWh
   float dt_h = (float) (now_ms - this->last_packet_ms_) / 3.6e6f;
   int32_t max_delta = (int32_t) (this->max_power_ / 1000.0f * dt_h * this->energy_reference_) + 1;
-  this->energy_pulses_[0] += cf_delta(this->last_cf_cnt_[0], cfa_cnt, max_delta);
-  this->energy_pulses_[1] += cf_delta(this->last_cf_cnt_[1], cfb_cnt, max_delta);
+  int32_t da = cf_delta(this->last_cf_cnt_[0], cfa_cnt, max_delta);
+  int32_t db = cf_delta(this->last_cf_cnt_[1], cfb_cnt, max_delta);
   this->last_cf_cnt_[0] = cfa_cnt;
   this->last_cf_cnt_[1] = cfb_cnt;
   this->last_packet_ms_ = now_ms;
+  if (da == CF_CORRUPT || db == CF_CORRUPT) {
+    // ponytail: the corrupt value becomes the baseline, so the next good frame is dropped too
+    // (~2 intervals of energy lost per glitch); keeping the old baseline could stall counting for hours
+    ESP_LOGW(TAG, "BL0939 %d implausible CF_CNT 0x%06X 0x%06X, frame dropped", this->address_, (unsigned) cfa_cnt,
+             (unsigned) cfb_cnt);
+    return;
+  }
+  this->energy_pulses_[0] += da;
+  this->energy_pulses_[1] += db;
   float a_energy_consumption = (float) this->energy_pulses_[0] / energy_reference_;
   float b_energy_consumption = (float) this->energy_pulses_[1] / energy_reference_;
   float total_energy_consumption = (float) (this->energy_pulses_[0] + this->energy_pulses_[1]) / energy_reference_;

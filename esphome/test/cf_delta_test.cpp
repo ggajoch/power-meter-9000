@@ -5,6 +5,7 @@
 #include <cstdio>
 
 using esphome::bl0939::cf_delta;
+using esphome::bl0939::CF_CORRUPT;
 
 int main() {
   const int32_t MAX = 300;                              // max plausible pulses per interval
@@ -17,6 +18,9 @@ int main() {
   assert(cf_delta(500000, 20, MAX) == 20);              // chip reset: counter restarted from 0
   assert(cf_delta(500000, 0xFFFFFB, MAX) == -5);        // chip reset while exporting
   assert(cf_delta(123456, 123456, MAX) == 0);           // first packet after boot: baseline, no energy yet
+  assert(cf_delta(0x06DA18, 0x86DA18, MAX) == CF_CORRUPT);  // bit 23 flipped on the wire (2026-12-09: -805 kWh)
+  assert(cf_delta(0x86DA18, 0x06DA1C, MAX) == CF_CORRUPT);  // good frame right after it (was +45.6 kWh)
+  assert(cf_delta(0x06DA1C, 0x06DA20, MAX) == 4);           // then back to normal
   printf("cf_delta OK\n");
   return 0;
 }
